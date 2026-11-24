@@ -16,3 +16,5 @@ build-home/
 README.md
 .derivedData/
 build_ios/
+
+/AGENTS.md
