@@ -29,7 +29,7 @@ FOUNDATION_EXPORT NSString *const deviceName;
 + (BOOL) isActiveNetworkVPN;
 + (BOOL) isAddressRoutedOverVPN:(NSString*)address;
 + (BOOL) parseAddressPortString:(NSString*)addressPort address:(NSRange*)address port:(NSRange*)port;
-+ (NSString*) addressPortStringToAddress:(NSString*)addressPort;
++ (NSString*) addressPortStringToAddress:(NSString*)addressPort NS_SWIFT_NAME(addressWithoutPort(_:));
 + (unsigned short) addressPortStringToPort:(NSString*)addressPort;
 + (NSString*) addressAndPortToAddressPortString:(NSString*)address port:(unsigned short)port;
 + (bool)hdrSupported;
