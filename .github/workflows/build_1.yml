@@ -15,10 +15,8 @@ name: Sync Upstream & Build IPA
 # ───────────────────────────────────────────────────────────────────────────
 
 on:
-  schedule:
-    # ⚠️ GitHub 只从仓库【默认分支】读取 schedule。本仓库默认分支为 build。
-    #    公开仓库连续 60 天没有任何提交（含 sync 的 merge push）时，cron 会被自动禁用。
-    - cron: '0 18 * * 0'   # 每周一次：UTC 周日 18:00 = 北京时间周一 02:00
+  # 定时已移除：GitHub runner 排队久，且会自动同步上游并构建。
+  # 现在只保留手动触发；纯构建请用 build_2.yml（不同步上游）。
   workflow_dispatch:
     inputs:
       force_build:
@@ -46,7 +44,6 @@ on:
         options: ['true', 'false']
 
 concurrency:
-  # 定时与手动分开排队：手动构建不会卡在 cron 后面等两小时
   group: sync-and-build-${{ github.event_name }}
   cancel-in-progress: false
 
