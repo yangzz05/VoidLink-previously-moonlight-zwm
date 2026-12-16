@@ -485,14 +485,13 @@ jobs:
       - name: Prepare git credentials
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPOSITORY: ${{ github.repository }}
         run: |
           # 用 GIT_CONFIG_* 注入 Authorization header，避免 token 落进 remote URL / 日志
           B64=$(printf '%s' "x-access-token:${TOKEN}" | base64 -w0)
           echo "GIT_CONFIG_COUNT=1" >> "$GITHUB_ENV"
           echo "GIT_CONFIG_KEY_0=http.extraheader" >> "$GITHUB_ENV"
           echo "GIT_CONFIG_VALUE_0=AUTHORIZATION: basic ${B64}" >> "$GITHUB_ENV"
-          echo "REPO_URL=https://github.com/${REPOSITORY}.git" >> "$GITHUB_ENV"
+          echo "REPO_URL=https://github.com/${GITHUB_REPOSITORY}.git" >> "$GITHUB_ENV"
 
       - name: Checkout altstore branch (or init)
         run: |
@@ -518,7 +517,6 @@ jobs:
           BUILD_NO: ${{ needs.build.outputs.build_number }}
           TAG: ${{ needs.build.outputs.tag }}
           IPA_NAME: ${{ needs.build.outputs.ipa_name }}
-          REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
           IPA_PATH=$(ls ipa/*.ipa | head -n1)
@@ -529,7 +527,7 @@ jobs:
             MERGE_ARGS=(--merge-existing altsource-out/apps.json)
           fi
 
-          DOWNLOAD_URL="https://github.com/${REPOSITORY}/releases/download/${TAG}/${IPA_NAME}.ipa"
+          DOWNLOAD_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${IPA_NAME}.ipa"
 
           python3 scripts/gen_altsource.py \
             --ipa "${IPA_PATH}" \
