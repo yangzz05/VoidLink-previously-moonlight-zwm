@@ -16,9 +16,9 @@ name: Sync Upstream & Build IPA
 
 on:
   schedule:
-    # ⚠️ GitHub 只从仓库【默认分支】读取 schedule。本仓库默认分支为 Integration。
+    # ⚠️ GitHub 只从仓库【默认分支】读取 schedule。本仓库默认分支为 build。
     #    公开仓库连续 60 天没有任何提交（含 sync 的 merge push）时，cron 会被自动禁用。
-    - cron: '0 18 * * *'   # UTC 18:00 = 北京时间 02:00
+    - cron: '0 18 * * 0'   # 每周一次：UTC 周日 18:00 = 北京时间周一 02:00
   workflow_dispatch:
     inputs:
       force_build:
