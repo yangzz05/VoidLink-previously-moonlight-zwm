@@ -56,7 +56,7 @@ permissions:
 env:
   UPSTREAM_REPO: 'Roguelogic/VoidLink-previously-moonlight-zwm'
   UPSTREAM_BRANCH: 'Integration'
-  TARGET_BRANCH: 'Integration'
+  TARGET_BRANCH: 'build'
   ALTSOURCE_BRANCH: 'altstore'
   SCHEME: 'VoidLink'
   PROJECT: 'VoidLink.xcodeproj'
