@@ -54,7 +54,7 @@ permissions:
   contents: read
 
 env:
-  UPSTREAM_REPO: 'The-Fried-Fish/VoidLink-previously-moonlight-zwm'
+  UPSTREAM_REPO: 'Roguelogic/VoidLink-previously-moonlight-zwm'
   UPSTREAM_BRANCH: 'Integration'
   TARGET_BRANCH: 'Integration'
   ALTSOURCE_BRANCH: 'altstore'
