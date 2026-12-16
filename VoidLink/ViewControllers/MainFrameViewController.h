@@ -50,6 +50,7 @@
 - (void)reloadStreamConfig:(TemporaryApp *)app;
 - (bool)isIPhonePortrait;
 - (bool)isInAppView;
+- (TemporaryHost *)selectedHost;
 - (bool)isStreaming;
 - (TemporaryApp*)findRunningApp:(TemporaryHost*)host;
 - (void)quitApp:(TemporaryApp* )app;

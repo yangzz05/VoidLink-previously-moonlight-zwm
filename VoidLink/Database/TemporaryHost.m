@@ -55,8 +55,9 @@
     self.serverCodecModeSupport = host.serverCodecModeSupport;
     self.serverCert = host.serverCert;
     self.isFs = host.isFs.boolValue;
-    self.customResolutions = [PublicUtils customResolutionsFromData:host.customResolutions];
     NSInteger selectedIndex = host.selectedResolutionIndex ? host.selectedResolutionIndex.integerValue : -1;
+    [PublicUtils ensureGlobalCustomResolutionsFromData:host.customResolutions selectedIndex:selectedIndex];
+    self.customResolutions = [PublicUtils globalCustomResolutions];
     self.selectedResolutionIndex = selectedIndex >= 0 && selectedIndex < self.customResolutions.count ? selectedIndex : -1;
     
     // Older clients stored a non-URL-escaped IPv6 string. Try to detect that and fix it up.

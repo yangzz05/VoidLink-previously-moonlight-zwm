@@ -251,9 +251,10 @@ final class DataManager: NSObject {
             preferences.strategy = HostDisplayStrategy(rawValue: record.displayStrategy?.intValue ?? -1) ?? .automatic
             preferences.physicalDisplayID = record.physicalDisplayID ?? ""
             preferences.physicalDisplayName = record.physicalDisplayName ?? ""
-            preferences.customResolutions = PublicUtils.customResolutions(from: record.customResolutions)
-            let index = record.selectedResolutionIndex?.intValue ?? -1
-            preferences.selectedResolutionIndex = preferences.customResolutions.indices.contains(index) ? index : -1
+            let savedIndex = record.selectedResolutionIndex?.intValue ?? -1
+            PublicUtils.ensureGlobalCustomResolutions(from: record.customResolutions, selectedIndex: savedIndex)
+            preferences.customResolutions = PublicUtils.globalCustomResolutions()
+            preferences.selectedResolutionIndex = preferences.customResolutions.indices.contains(savedIndex) ? savedIndex : -1
         }
         host.customResolutions = preferences.customResolutions
         host.selectedResolutionIndex = preferences.selectedResolutionIndex
@@ -276,11 +277,28 @@ final class DataManager: NSObject {
             record.displayStrategy = NSNumber(value: preferences.strategy.rawValue)
             record.physicalDisplayID = preferences.physicalDisplayID
             record.physicalDisplayName = preferences.physicalDisplayName
+            // The list is global; only the selected index remains a per-host override.
+            PublicUtils.saveGlobalCustomResolutions(
+                preferences.customResolutions,
+                selectedIndex: PublicUtils.globalCustomResolutionIndex()
+            )
             record.customResolutions = try? JSONEncoder().encode(preferences.customResolutions)
             let index = preferences.selectedResolutionIndex
             record.selectedResolutionIndex = NSNumber(value: preferences.customResolutions.indices.contains(index) ? index : -1)
             host.customResolutions = preferences.customResolutions
             host.selectedResolutionIndex = preferences.customResolutions.indices.contains(index) ? index : -1
+            saveDataSynchronously()
+        }
+    }
+
+    /// Persists only a host's resolution override, without rewriting the global list.
+    func saveHostSelectedResolutionIndex(_ index: Int, for host: TemporaryHost) {
+        managedObjectContext.performAndWait {
+            guard let record = findHost(host) else { return }
+            let resolutions = PublicUtils.globalCustomResolutions()
+            let normalized = resolutions.indices.contains(index) ? index : -1
+            record.selectedResolutionIndex = NSNumber(value: normalized)
+            host.selectedResolutionIndex = normalized
             saveDataSynchronously()
         }
     }

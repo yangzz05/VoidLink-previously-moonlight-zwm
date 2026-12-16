@@ -8,6 +8,7 @@
 
 import SwiftUI
 import UIKit
+import Combine
 
 @available(iOS 14.0, tvOS 14.0, *)
 @objc final class HostSettingsSwiftUI: NSObject {
@@ -1177,6 +1178,7 @@ private struct FoundationHostDisplay: Identifiable {
     private var addedAddressEndpoints: [String: String] = [:]
     private var manager: HttpManager?
     private var requestID = UUID()
+    private var resolutionSelectionSink: AnyCancellable?
     private var started = false
     private var closed = false
 
@@ -1198,6 +1200,12 @@ private struct FoundationHostDisplay: Identifiable {
         resolutions = SettingsEditableListModel(
             items: saved.customResolutions, isSelectable: true, selectedItem: selected
         )
+        // Persist the host override as soon as it changes; the list itself is global.
+        resolutionSelectionSink = $resolutions.dropFirst().sink { [weak self] model in
+            guard let self, !self.closed else { return }
+            let index = model.selectedItem.flatMap { model.items.firstIndex(of: $0) } ?? -1
+            DataManager().saveHostSelectedResolutionIndex(index, for: self.host)
+        }
         navigation.store = self
     }
 
@@ -1573,6 +1581,8 @@ private struct HostResolutionEditor: View {
     let onCancel: () -> Void
     let onAdd: (HostCustomResolution) -> Void
     @SwiftUI.State private var measuredHeight: CGFloat = 0
+    @SwiftUI.State private var widthText = ""
+    @SwiftUI.State private var heightText = ""
 
     private var resolution: HostCustomResolution { draft.resolution }
     private var canAdd: Bool { draft.canAdd(existing: existing) }
@@ -1584,9 +1594,9 @@ private struct HostResolutionEditor: View {
     var body: some View {
         HostSettingsNavigationScrollView(navigation: navigation, scope: .resolutionEditor) {
             VStack(alignment: .leading, spacing: PublicUtils.isTVOS ? 20 : 12) {
-                dimensionSlider("Width", value: Binding(get: { draft.width }, set: draft.setWidth), onEditingChanged: draft.editingWidth)
+                dimensionControl("Width", value: Binding(get: { draft.width }, set: draft.setWidth), text: $widthText, onEditingChanged: draft.editingWidth)
                     .modifier(HostSettingsNavigationRow(navigation: navigation, id: "width", layers: [.resolutionEditor], highlightOutset: 4))
-                dimensionSlider("Height", value: Binding(get: { draft.height }, set: draft.setHeight))
+                dimensionControl("Height", value: Binding(get: { draft.height }, set: draft.setHeight), text: $heightText)
                     .modifier(HostSettingsNavigationRow(navigation: navigation, id: "height", layers: [.resolutionEditor], highlightOutset: 4))
                 if existing.contains(resolution) {
                     Text("This resolution already exists.")
@@ -1605,6 +1615,8 @@ private struct HostResolutionEditor: View {
                 }
                 .font(.body.weight(.semibold))
             }
+            .onReceive(draft.$width) { widthText = String(Int($0)) }
+            .onReceive(draft.$height) { heightText = String(Int($0)) }
             .padding(.horizontal, 24)
             .padding(.vertical, PublicUtils.isTVOS ? 20 : 16)
             .frame(maxWidth: .infinity)
@@ -1624,12 +1636,13 @@ private struct HostResolutionEditor: View {
     }
 
     @ViewBuilder
-    private func dimensionSlider(
-        _ title: String, value: Binding<Double>, onEditingChanged: @escaping (Bool) -> Void = { _ in }
+    private func dimensionControl(
+        _ title: String, value: Binding<Double>, text: Binding<String>,
+        onEditingChanged: @escaping (Bool) -> Void = { _ in }
     ) -> some View {
 #if os(tvOS)
         Button {} label: {
-            sliderContent(title, value: value, onEditingChanged: onEditingChanged)
+            sliderContent(title, value: value, text: text, onEditingChanged: onEditingChanged)
                 .padding(12)
                 .contentShape(Rectangle())
         }
@@ -1642,12 +1655,13 @@ private struct HostResolutionEditor: View {
             }
         }
 #else
-        sliderContent(title, value: value, onEditingChanged: onEditingChanged)
+        sliderContent(title, value: value, text: text, onEditingChanged: onEditingChanged)
 #endif
     }
 
     private func sliderContent(
-        _ title: String, value: Binding<Double>, onEditingChanged: @escaping (Bool) -> Void
+        _ title: String, value: Binding<Double>, text: Binding<String>,
+        onEditingChanged: @escaping (Bool) -> Void
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
@@ -1658,10 +1672,41 @@ private struct HostResolutionEditor: View {
                     .font(.system(.subheadline, design: .monospaced).weight(.semibold))
                     .foregroundColor(.secondary)
             }
+#if os(tvOS)
             SettingsSlider(
                 value: value, in: 256...3840, onEditingChanged: onEditingChanged,
-                containerWidth: dialogWidth - (PublicUtils.isTVOS ? 72 : 48)
+                containerWidth: dialogWidth - 72
             )
+#else
+            HStack(spacing: 8) {
+                SettingsSlider(
+                    value: value, in: 256...3840, onEditingChanged: onEditingChanged,
+                    containerWidth: max(1, dialogWidth - 128)
+                )
+                TextField("", text: text, onCommit: { commitDimension(text, isWidth: title == "Width") })
+                    .keyboardType(.numberPad)
+                    .multilineTextAlignment(.center)
+                    .textFieldStyle(RoundedBorderTextFieldStyle())
+                    .font(.system(.subheadline, design: .monospaced))
+                    .frame(width: 72)
+            }
+#endif
+        }
+    }
+
+    /// Applies manual text input through the same setters as the sliders.
+    private func commitDimension(_ text: Binding<String>, isWidth: Bool) {
+        let raw = text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let number = Double(raw), number.isFinite else {
+            text.wrappedValue = String(Int(isWidth ? draft.width : draft.height))
+            return
+        }
+        if isWidth {
+            draft.setWidth(number)
+            text.wrappedValue = String(Int(draft.width))
+        } else {
+            draft.setHeight(number)
+            text.wrappedValue = String(Int(draft.height))
         }
     }
 }

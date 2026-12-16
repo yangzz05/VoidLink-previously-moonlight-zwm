@@ -771,6 +771,54 @@ import VideoToolbox
         return values
     }
 
+    // MARK: - Global Custom Resolutions
+
+    /// All hosts share one custom-resolution list and one global selection.
+    /// A host may still override the selection with its own index (-1 means follow global).
+    private static let globalResolutionsKey = "GlobalCustomResolutions.v1"
+    private static let globalResolutionIndexKey = "GlobalCustomResolutionIndex.v1"
+
+    @objc static func globalCustomResolutions() -> [HostCustomResolution] {
+        guard let data = UserDefaults.standard.data(forKey: globalResolutionsKey) else { return [] }
+        return customResolutions(from: data)
+    }
+
+    @objc static func globalCustomResolutionIndex() -> Int {
+        let resolutions = globalCustomResolutions()
+        let index = UserDefaults.standard.integer(forKey: globalResolutionIndexKey)
+        return resolutions.indices.contains(index) ? index : -1
+    }
+
+    @objc(saveGlobalCustomResolutions:selectedIndex:)
+    static func saveGlobalCustomResolutions(_ resolutions: [HostCustomResolution], selectedIndex: Int) {
+        if let data = try? JSONEncoder().encode(resolutions) {
+            UserDefaults.standard.set(data, forKey: globalResolutionsKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: globalResolutionsKey)
+        }
+        UserDefaults.standard.set(
+            resolutions.indices.contains(selectedIndex) ? selectedIndex : -1,
+            forKey: globalResolutionIndexKey
+        )
+    }
+
+    @objc static func setGlobalCustomResolutionIndex(_ index: Int) {
+        let resolutions = globalCustomResolutions()
+        UserDefaults.standard.set(
+            resolutions.indices.contains(index) ? index : -1,
+            forKey: globalResolutionIndexKey
+        )
+    }
+
+    /// Migrates the first non-empty legacy per-host list into the global store once.
+    @objc(ensureGlobalCustomResolutionsFromData:selectedIndex:)
+    static func ensureGlobalCustomResolutions(from data: Data?, selectedIndex: Int) {
+        guard UserDefaults.standard.data(forKey: globalResolutionsKey) == nil else { return }
+        let legacy = customResolutions(from: data)
+        guard !legacy.isEmpty else { return }
+        saveGlobalCustomResolutions(legacy, selectedIndex: legacy.indices.contains(selectedIndex) ? selectedIndex : -1)
+    }
+
     // MARK: - Runtime State
 
     @objc static var onScreenRuntimeStats: String = ""

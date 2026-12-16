@@ -1129,8 +1129,11 @@ static NSMutableSet* hostList;
         _streamConfig.height = streamSettings.height.intValue;
         _streamConfig.width = streamSettings.width.intValue;
         
-        NSArray<HostCustomResolution *> *hostResolutions = app.host.customResolutions;
+        NSArray<HostCustomResolution *> *hostResolutions = [PublicUtils globalCustomResolutions];
         NSInteger selectedResolutionIndex = app.host.selectedResolutionIndex;
+        if (selectedResolutionIndex < 0 || selectedResolutionIndex >= hostResolutions.count) {
+            selectedResolutionIndex = [PublicUtils globalCustomResolutionIndex];
+        }
         if (selectedResolutionIndex >= 0 && selectedResolutionIndex < hostResolutions.count) {
             CMVideoDimensions resolution = hostResolutions[selectedResolutionIndex].dimensions;
             if (resolution.width > 0 && resolution.height > 0) {
@@ -3149,6 +3152,10 @@ static NSMutableSet* hostList;
 
 - (bool)isInAppView{
     return !self.revealViewController.isStreaming && _enteredAppView;
+}
+
+- (TemporaryHost *)selectedHost {
+    return _selectedHost;
 }
 
 - (bool)isStreaming{
