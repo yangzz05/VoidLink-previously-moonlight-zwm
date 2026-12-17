@@ -251,6 +251,11 @@ typedef NS_ENUM(NSInteger, SWRevealToggleAnimationType)
 @property (nonatomic, strong) UIBarButtonItem* disconnectButton;
 @property (nonatomic, strong) UIBarButtonItem* moreButton;
 
+// Extra leading-side host actions hosted by the sidebar's own navigation bar.
+// Used while the sidebar is expanded in the host app view so the buttons stay
+// next to the game icon without sliding into the system multitasking control.
+@property (nonatomic, copy) NSArray<UIBarButtonItem *> *sidebarHostActionButtons;
+
 // Defines how much of the rear or right view is shown, default is 260.
 // Negative values indicate that the reveal width should be computed by substracting the full front view width,
 // so the revealed frontView width is kept constant when bounds change as opposed to the rear or right width.

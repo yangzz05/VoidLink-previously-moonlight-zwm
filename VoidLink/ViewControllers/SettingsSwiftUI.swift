@@ -2384,7 +2384,9 @@ final class SettingsSession: NSObject, ObservableObject {
         let resolutions = PublicUtils.globalCustomResolutions()
         let index = itemRegistry.customResolutionIndex.value
         guard resolutions.indices.contains(index) else {
-            return "Add in Host Settings".localized
+            // No custom resolutions yet: the row is disabled, so keep the
+            // trailing text empty instead of showing an untranslated hint.
+            return ""
         }
         return resolutions[index].title
     }

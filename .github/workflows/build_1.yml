@@ -255,7 +255,10 @@ jobs:
               exit 1
             fi
           else
-            MARKETING=$(TZ='Asia/Shanghai' date +%Y.%m.%d)
+            # 版本号用 UTC 日期+时间（year.month.dayHHMMSS，三段递增），
+            # 同一天多次构建也能得到严格递增、唯一的营销版本号，
+            # SideStore/AltStore 一定判定为新版本。
+            MARKETING=$(date -u +%Y.%m.%d%H%M%S)
           fi
 
           # build number 用 run_number，天然单调递增；重跑（re-run）时加 attempt 后缀避免撞号

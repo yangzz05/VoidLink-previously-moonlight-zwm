@@ -518,7 +518,7 @@ static NSMutableSet* hostList;
     self.collectionView.hidden = YES;
     [self updateTitle];
     self.navigationItem.rightBarButtonItems = [self hostPageRightBarButtonItems];
-    self.navigationItem.leftBarButtonItems = [self leftBarButtonItemsForCurrentContext];
+    [self applyNavigationButtonsForCurrentContext];
     self.revealViewController.mainFrameIsInHostView = true;  // to allow orientation change only in app view, tell top view controller the mainframe is not in host view
     
     if (@available(iOS 13.0, *)){
@@ -600,7 +600,7 @@ static NSMutableSet* hostList;
     // Host Settings and Select New Host moved to the left bar next to the game
     // icon so they remain tappable with the sidebar open.
     self.navigationItem.rightBarButtonItems = nil;
-    self.navigationItem.leftBarButtonItems = [self leftBarButtonItemsForCurrentContext];
+    [self applyNavigationButtonsForCurrentContext];
     self.revealViewController.mainFrameIsInHostView = false;
     // [self disableNavigation];
     [self updateTitle];
@@ -1680,7 +1680,7 @@ static NSMutableSet* hostList;
             _profilesButton.sharesBackground = false;
         }
 #endif
-        self.navigationItem.leftBarButtonItems = [self leftBarButtonItemsForCurrentContext];
+        [self applyNavigationButtonsForCurrentContext];
 
         if(streamFrameViewController.streamMan){
             // NSLog(@"setNeedRequeuing %f", CACurrentMediaTime());
@@ -1697,7 +1697,7 @@ static NSMutableSet* hostList;
 #endif
         if(self.revealViewController.isStreaming) self.settingsExpandedInStreamView = true; //notify mainFrameViewContorller that this is a setting expansion in stream view, some settings shall be disabled.
         if (@available(iOS 13.0, *)) [ControllerNavigator setUINavigationDelegate:self.settingsViewController];
-        self.navigationItem.leftBarButtonItems = [self leftBarButtonItemsForCurrentContext];
+        [self applyNavigationButtonsForCurrentContext];
         [self.settingsViewController updateTheme];
     }
 
@@ -2361,6 +2361,11 @@ static NSMutableSet* hostList;
     //[self->_upButton setTitle: [LocalizationHelper localizedStringForKey: @"Select New Host"]];
     [_upButton setTarget:self];
     [_upButton setAction:@selector(switchToHostView)];
+#if !TARGET_OS_TV
+    if (@available(iOS 26.0, *)) {
+        _upButton.sharesBackground = false;
+    }
+#endif
 }
 
 - (void)updateTheme {
@@ -2986,10 +2991,9 @@ static NSMutableSet* hostList;
     // view, where the two host actions move next to the game icon so they stay
     // reachable while the settings sidebar is open.
     if (_settingsViewExpanded) {
-        // Sidebar open.
-        if (!PublicUtils.isTVOS && [self isInAppView]) {
-            return @[_profilesButton, _upButton, _hostSettingsButton];
-        }
+        // Sidebar open. The front bar slides right with the reveal translation,
+        // so extra buttons here would run into the centered system multitasking
+        // control. Keep only the game icon on the front bar.
         return PublicUtils.isTVOS ? VLBarButtonItems(nil, nil) : VLBarButtonItems(_profilesButton, nil);
     }
     // Sidebar collapsed.
@@ -2999,6 +3003,25 @@ static NSMutableSet* hostList;
     return PublicUtils.isTVOS
         ? VLBarButtonItems(_settingsButton, nil)
         : VLBarButtonItems(_settingsButton, _profilesButton);
+}
+
+// Refreshes the leading navigation controls for the current context. When the
+// sidebar is expanded in a host app view, the two host actions are hosted by
+// the sidebar's own navigation bar (right side, right next to the game icon)
+// instead of the shifted front bar, avoiding overlap with the system
+// multitasking control while staying one tap away.
+- (void)applyNavigationButtonsForCurrentContext {
+    BOOL sidebarHostActions = !PublicUtils.isTVOS && _settingsViewExpanded && [self isInAppView];
+    if (!sidebarHostActions) {
+        self.revealViewController.sidebarHostActionButtons = @[];
+    }
+    NSArray<UIBarButtonItem *> *frontItems = [self leftBarButtonItemsForCurrentContext];
+    self.navigationItem.leftBarButtonItems = frontItems;
+    if (sidebarHostActions) {
+        // rightBarButtonItems: first item is rightmost. The back-to-host icon
+        // sits closest to the game icon, with host settings next to it.
+        self.revealViewController.sidebarHostActionButtons = @[_upButton, _hostSettingsButton];
+    }
 }
 
 - (NSArray<UIBarButtonItem *> *)hostPageRightBarButtonItems {

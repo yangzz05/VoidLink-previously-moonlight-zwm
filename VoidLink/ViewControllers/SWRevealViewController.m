@@ -1010,6 +1010,7 @@ const int FrontViewPositionNone = 0xff;
     
     [_dockedNavBar setItems:@[_navItem]];
     _dockedNavBar.titleTextAttributes = @{NSForegroundColorAttributeName: [UIColor whiteColor]};
+    [self updateSidebarRightBarButtonItems];
     
     [_dockedNavBar removeFromSuperview]; // removed before activate contraints
     [_contentView.rearNavView addSubview:_dockedNavBar];
@@ -1260,12 +1261,31 @@ const int FrontViewPositionNone = 0xff;
     } else NSLog(@"Delegate not set or does not respond to switchToAllSettings:");
 }
 
+- (void)updateSidebarRightBarButtonItems{
+    NSMutableArray<UIBarButtonItem *> *items = [NSMutableArray array];
+    // rightBarButtonItems 的数组首项在最右侧；sidebarHostActionButtons 已按
+    // 「退出到主机列表、主机设置」从右到左的顺序传入，紧贴前方的游戏图标。
+    if (!self.isStreaming && _sidebarHostActionButtons.count > 0) {
+        [items addObjectsFromArray:_sidebarHostActionButtons];
+    }
+    if (self.isStreaming) {
+        if (_disconnectButton) [items addObject:_disconnectButton];
+    }
+    if (_moreButton) [items addObject:_moreButton];
+    _navItem.rightBarButtonItems = items;
+}
+
+- (void)setSidebarHostActionButtons:(NSArray<UIBarButtonItem *> *)sidebarHostActionButtons{
+    _sidebarHostActionButtons = [sidebarHostActionButtons copy];
+    [self updateSidebarRightBarButtonItems];
+}
+
 - (void)buttonsInStreaming{
-    _navItem.rightBarButtonItems = SWBarButtonItems(_disconnectButton, _moreButton);
+    [self updateSidebarRightBarButtonItems];
 }
 
 - (void)buttonsNotInStreaming{
-    _navItem.rightBarButtonItems = SWBarButtonItems(_moreButton, nil);
+    [self updateSidebarRightBarButtonItems];
 }
 
 - (void)foldRearView{
