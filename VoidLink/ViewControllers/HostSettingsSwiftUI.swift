@@ -1580,9 +1580,12 @@ private struct HostResolutionEditor: View {
     let availableSize: CGSize
     let onCancel: () -> Void
     let onAdd: (HostCustomResolution) -> Void
+    private enum DimensionField { case width, height }
+
     @SwiftUI.State private var measuredHeight: CGFloat = 0
     @SwiftUI.State private var widthText = ""
     @SwiftUI.State private var heightText = ""
+    @SwiftUI.State private var activeField: DimensionField?
 
     private var resolution: HostCustomResolution { draft.resolution }
     private var canAdd: Bool { draft.canAdd(existing: existing) }
@@ -1594,9 +1597,9 @@ private struct HostResolutionEditor: View {
     var body: some View {
         HostSettingsNavigationScrollView(navigation: navigation, scope: .resolutionEditor) {
             VStack(alignment: .leading, spacing: PublicUtils.isTVOS ? 20 : 12) {
-                dimensionControl("Width", value: Binding(get: { draft.width }, set: draft.setWidth), text: $widthText, onEditingChanged: draft.editingWidth)
+                dimensionControl("Width", value: Binding(get: { draft.width }, set: draft.setWidth), text: $widthText, field: .width, onEditingChanged: draft.editingWidth)
                     .modifier(HostSettingsNavigationRow(navigation: navigation, id: "width", layers: [.resolutionEditor], highlightOutset: 4))
-                dimensionControl("Height", value: Binding(get: { draft.height }, set: draft.setHeight), text: $heightText)
+                dimensionControl("Height", value: Binding(get: { draft.height }, set: draft.setHeight), text: $heightText, field: .height)
                     .modifier(HostSettingsNavigationRow(navigation: navigation, id: "height", layers: [.resolutionEditor], highlightOutset: 4))
                 if existing.contains(resolution) {
                     Text("This resolution already exists.")
@@ -1615,8 +1618,24 @@ private struct HostResolutionEditor: View {
                 }
                 .font(.body.weight(.semibold))
             }
-            .onReceive(draft.$width) { widthText = String(Int($0)) }
-            .onReceive(draft.$height) { heightText = String(Int($0)) }
+            // Mirror draft -> text, but never clobber the field the user is typing in.
+            .onReceive(draft.$width) { newValue in
+                if activeField != .width { widthText = String(Int(newValue)) }
+            }
+            .onReceive(draft.$height) { newValue in
+                if activeField != .height { heightText = String(Int(newValue)) }
+            }
+            // Text -> draft on every keystroke so the slider and the number above follow live.
+            .onChange(of: widthText) { newValue in
+                guard activeField == .width,
+                      let value = Double(newValue), value.isFinite else { return }
+                draft.setWidth(value)
+            }
+            .onChange(of: heightText) { newValue in
+                guard activeField == .height,
+                      let value = Double(newValue), value.isFinite else { return }
+                draft.setHeight(value)
+            }
             .padding(.horizontal, 24)
             .padding(.vertical, PublicUtils.isTVOS ? 20 : 16)
             .frame(maxWidth: .infinity)
@@ -1637,12 +1656,12 @@ private struct HostResolutionEditor: View {
 
     @ViewBuilder
     private func dimensionControl(
-        _ title: String, value: Binding<Double>, text: Binding<String>,
+        _ title: String, value: Binding<Double>, text: Binding<String>, field: DimensionField,
         onEditingChanged: @escaping (Bool) -> Void = { _ in }
     ) -> some View {
 #if os(tvOS)
         Button {} label: {
-            sliderContent(title, value: value, text: text, onEditingChanged: onEditingChanged)
+            sliderContent(title, value: value, text: text, field: field, onEditingChanged: onEditingChanged)
                 .padding(12)
                 .contentShape(Rectangle())
         }
@@ -1655,12 +1674,12 @@ private struct HostResolutionEditor: View {
             }
         }
 #else
-        sliderContent(title, value: value, text: text, onEditingChanged: onEditingChanged)
+        sliderContent(title, value: value, text: text, field: field, onEditingChanged: onEditingChanged)
 #endif
     }
 
     private func sliderContent(
-        _ title: String, value: Binding<Double>, text: Binding<String>,
+        _ title: String, value: Binding<Double>, text: Binding<String>, field: DimensionField,
         onEditingChanged: @escaping (Bool) -> Void
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -1683,7 +1702,15 @@ private struct HostResolutionEditor: View {
                     value: value, in: 256...3840, onEditingChanged: onEditingChanged,
                     containerWidth: max(1, dialogWidth - 128)
                 )
-                TextField("", text: text, onCommit: { commitDimension(text, isWidth: title == "Width") })
+                TextField("", text: text, onEditingChanged: { editing in
+                    activeField = editing ? field : nil
+                    // On commit, normalize whatever is in the field to the effective value.
+                    // Invalid or out-of-range input has been ignored while typing, so draft
+                    // still holds the last valid dimensions.
+                    if !editing {
+                        text.wrappedValue = String(Int(field == .width ? draft.width : draft.height))
+                    }
+                })
                     .keyboardType(.numberPad)
                     .multilineTextAlignment(.center)
                     .textFieldStyle(RoundedBorderTextFieldStyle())
@@ -1691,22 +1718,6 @@ private struct HostResolutionEditor: View {
                     .frame(width: 72)
             }
 #endif
-        }
-    }
-
-    /// Applies manual text input through the same setters as the sliders.
-    private func commitDimension(_ text: Binding<String>, isWidth: Bool) {
-        let raw = text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let number = Double(raw), number.isFinite else {
-            text.wrappedValue = String(Int(isWidth ? draft.width : draft.height))
-            return
-        }
-        if isWidth {
-            draft.setWidth(number)
-            text.wrappedValue = String(Int(draft.width))
-        } else {
-            draft.setHeight(number)
-            text.wrappedValue = String(Int(draft.height))
         }
     }
 }
