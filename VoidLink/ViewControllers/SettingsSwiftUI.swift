@@ -1839,6 +1839,7 @@ final class SettingsSession: NSObject, ObservableObject {
     private var isPersistingSettings = false
     private var portraitStreamOffsetChangedInMenu = false
     private var screenConnectionNotificationTokens: [NSObjectProtocol] = []
+    private var sidebarResolutionReloadToken: NSObjectProtocol?
     private var controllerNavigationSetupCoordinator: ControllerNavigationSetupCoordinator?
     private weak var capturedGyroSwitchController: GCController?
     private var activeContinuousInteractionSources: [SettingsItemID: SettingsContinuousInteractionSource] = [:]
@@ -2094,6 +2095,19 @@ final class SettingsSession: NSObject, ObservableObject {
                 self?.refreshResolutionGeometryAfterWindowChange(notification)
             }
         ]
+
+        // Host Settings edits (add/remove/select custom resolutions) and app-view
+        // context switches post this while the menu is still open. Reload the
+        // resolution preference in place so the sidebar does not need to be
+        // collapsed and reopened to reflect the change.
+        sidebarResolutionReloadToken = NotificationCenter.default.addObserver(
+            forName: PublicUtils.sidebarResolutionNeedsReloadNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self, self.isActive else { return }
+            self.reloadResolutionSelectionForCurrentContext()
+        }
         
         pencilPurchaseNotificationTokens = [
             NotificationCenter.default.addObserver(
@@ -2159,6 +2173,9 @@ final class SettingsSession: NSObject, ObservableObject {
         favoriteAutoscrollDisplayLink?.invalidate()
         screenConnectionNotificationTokens.forEach(NotificationCenter.default.removeObserver)
         pencilPurchaseNotificationTokens.forEach(NotificationCenter.default.removeObserver)
+        if let sidebarResolutionReloadToken {
+            NotificationCenter.default.removeObserver(sidebarResolutionReloadToken)
+        }
     }
 
     var isActive: Bool { presentingController != nil }

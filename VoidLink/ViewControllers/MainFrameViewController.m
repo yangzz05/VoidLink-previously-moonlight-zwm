@@ -518,6 +518,7 @@ static NSMutableSet* hostList;
     self.collectionView.hidden = YES;
     [self updateTitle];
     self.navigationItem.rightBarButtonItems = [self hostPageRightBarButtonItems];
+    self.navigationItem.leftBarButtonItems = [self leftBarButtonItemsForCurrentContext];
     self.revealViewController.mainFrameIsInHostView = true;  // to allow orientation change only in app view, tell top view controller the mainframe is not in host view
     
     if (@available(iOS 13.0, *)){
@@ -530,6 +531,10 @@ static NSMutableSet* hostList;
             }
         });
     }
+
+    // Resolution context just returned to the global preference. Refresh the
+    // open sidebar in place.
+    [[NSNotificationCenter defaultCenter] postNotificationName:PublicUtils.sidebarResolutionNeedsReloadNotification object:nil];
 }
 
 - (void) receivedAssetForApp:(TemporaryApp*)app {
@@ -592,9 +597,10 @@ static NSMutableSet* hostList;
     // [self.collectionView setContentOffset:CGPointZero animated:NO];
     
     [self attachWaterMark];
-    self.navigationItem.rightBarButtonItems = VLBarButtonItems(
-        PublicUtils.tvOS26Aavailable || !PublicUtils.isTVOS ? _upButton : nil,
-        PublicUtils.tvOS26Aavailable || !PublicUtils.isTVOS ? _hostSettingsButton : nil);
+    // Host Settings and Select New Host moved to the left bar next to the game
+    // icon so they remain tappable with the sidebar open.
+    self.navigationItem.rightBarButtonItems = nil;
+    self.navigationItem.leftBarButtonItems = [self leftBarButtonItemsForCurrentContext];
     self.revealViewController.mainFrameIsInHostView = false;
     // [self disableNavigation];
     [self updateTitle];
@@ -608,6 +614,11 @@ static NSMutableSet* hostList;
     //[self applyNavBarAppearance:navBarAppearance];
     
     [self refreshAppNavigationHighlight];
+
+    // Resolution context just became this host's override. If the sidebar is
+    // open, re-read the preference in place instead of waiting for a
+    // collapse/reopen cycle.
+    [[NSNotificationCenter defaultCenter] postNotificationName:PublicUtils.sidebarResolutionNeedsReloadNotification object:nil];
 }
 
 - (void)appButtonTappedForHost:(TemporaryHost *)host{
@@ -1669,9 +1680,7 @@ static NSMutableSet* hostList;
             _profilesButton.sharesBackground = false;
         }
 #endif
-        self.navigationItem.leftBarButtonItems = PublicUtils.isTVOS
-        ? VLBarButtonItems(_settingsButton, nil)
-        : VLBarButtonItems(_settingsButton, _profilesButton);
+        self.navigationItem.leftBarButtonItems = [self leftBarButtonItemsForCurrentContext];
 
         if(streamFrameViewController.streamMan){
             // NSLog(@"setNeedRequeuing %f", CACurrentMediaTime());
@@ -1688,9 +1697,7 @@ static NSMutableSet* hostList;
 #endif
         if(self.revealViewController.isStreaming) self.settingsExpandedInStreamView = true; //notify mainFrameViewContorller that this is a setting expansion in stream view, some settings shall be disabled.
         if (@available(iOS 13.0, *)) [ControllerNavigator setUINavigationDelegate:self.settingsViewController];
-        self.navigationItem.leftBarButtonItems = PublicUtils.isTVOS
-        ? VLBarButtonItems(nil, nil)
-        : VLBarButtonItems(_profilesButton, nil);
+        self.navigationItem.leftBarButtonItems = [self leftBarButtonItemsForCurrentContext];
         [self.settingsViewController updateTheme];
     }
 
@@ -2968,6 +2975,30 @@ static NSMutableSet* hostList;
             [self.hostCollectionVC refreshHostCardForHost:host];
         }
     });
+}
+
+/// Left-side navigation buttons. Host Settings and Select New Host used to live
+/// on the right and were only reachable with the sidebar collapsed; move them
+/// next to the Game Profile (game) icon so they stay tappable while the settings
+/// panel is open. They appear only inside an app (host) view.
+- (NSArray<UIBarButtonItem *> *)leftBarButtonItemsForCurrentContext {
+    // Preserve the original layout everywhere except the non-streaming host app
+    // view, where the two host actions move next to the game icon so they stay
+    // reachable while the settings sidebar is open.
+    if (_settingsViewExpanded) {
+        // Sidebar open.
+        if (!PublicUtils.isTVOS && [self isInAppView]) {
+            return @[_profilesButton, _upButton, _hostSettingsButton];
+        }
+        return PublicUtils.isTVOS ? VLBarButtonItems(nil, nil) : VLBarButtonItems(_profilesButton, nil);
+    }
+    // Sidebar collapsed.
+    if (!PublicUtils.isTVOS && [self isInAppView]) {
+        return @[_settingsButton, _profilesButton, _upButton, _hostSettingsButton];
+    }
+    return PublicUtils.isTVOS
+        ? VLBarButtonItems(_settingsButton, nil)
+        : VLBarButtonItems(_settingsButton, _profilesButton);
 }
 
 - (NSArray<UIBarButtonItem *> *)hostPageRightBarButtonItems {

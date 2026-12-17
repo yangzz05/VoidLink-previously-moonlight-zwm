@@ -1212,6 +1212,13 @@ private struct FoundationHostDisplay: Identifiable {
                 let selected = model.items[index]
                 PublicUtils.applyRecommendedBitrate(width: selected.width, height: selected.height)
             }
+            // Keep the long-lived sidebar in sync while it stays open: adding,
+            // removing or selecting a resolution should refresh its picker now.
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(
+                    name: PublicUtils.sidebarResolutionNeedsReloadNotification, object: nil
+                )
+            }
         }
         navigation.store = self
     }
@@ -1360,6 +1367,13 @@ private struct FoundationHostDisplay: Identifiable {
             for: host, adding: addedEndpoints,
             removing: originalAddresses.subtracting(editedAddresses)
         )
+        // The global resolution list was just persisted; tell the still-open
+        // sidebar to re-read it (add/remove/rename now takes effect immediately).
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(
+                name: PublicUtils.sidebarResolutionNeedsReloadNotification, object: nil
+            )
+        }
     }
 
     private func cancelQuery() {

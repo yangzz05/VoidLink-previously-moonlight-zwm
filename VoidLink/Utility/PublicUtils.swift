@@ -124,6 +124,11 @@ import VideoToolbox
     @MainActor @objc public private(set) static var hingeStatus: HingeStatus = .unknown
     @objc public static let hingeStatusDidChangeNotification = Notification.Name("VoidLinkHingeStatusDidChange")
     @objc public static let windowGeometryDidChangeNotification = Notification.Name("VoidLinkWindowGeometryDidChange")
+    /// Posted whenever custom resolutions are added/edited in Host Settings or
+    /// the active resolution context changes (entering/leaving an app view).
+    /// The long-lived sidebar session listens and re-reads its resolution
+    /// preference so it stays in sync without needing to be collapsed/reopened.
+    @objc public static let sidebarResolutionNeedsReloadNotification = Notification.Name("VoidLinkSidebarResolutionNeedsReload")
 
     @MainActor private static var foldableIPhoneDetectionStarted = false
     @MainActor private static var foldableIPhoneDetectionFinished = cachedFoldableIPhone != nil
