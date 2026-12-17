@@ -31,12 +31,22 @@
         }
       },
       "version": "2026.12.17",
-      "buildVersion": "20261217040802",
-      "versionDate": "2026-12-17T04:24:32Z",
-      "versionDescription": "VoidLink 2026.12.17 (20261217040802)",
-      "downloadURL": "https://github.com/yangzz05/VoidLink-previously-moonlight-zwm/releases/download/2026.12.17-a101947/VoidLink-2026.12.17-20261217040802.ipa",
-      "size": 9141486,
+      "buildVersion": "20261217052401",
+      "versionDate": "2026-12-17T05:28:47Z",
+      "versionDescription": "VoidLink 2026.12.17 (20261217052401)",
+      "downloadURL": "https://github.com/yangzz05/VoidLink-previously-moonlight-zwm/releases/download/2026.12.17-3424e41/VoidLink-2026.12.17-20261217052401.ipa",
+      "size": 9053155,
       "versions": [
+        {
+          "version": "2026.12.17",
+          "buildVersion": "20261217052401",
+          "date": "2026-12-17T05:28:47Z",
+          "localizedDescription": "VoidLink 2026.12.17 (20261217052401)",
+          "downloadURL": "https://github.com/yangzz05/VoidLink-previously-moonlight-zwm/releases/download/2026.12.17-3424e41/VoidLink-2026.12.17-20261217052401.ipa",
+          "size": 9053155,
+          "sha256": "eec4837e01b2b91ac2724ee7076196c7fd7eef4a2a6512c15e2d040d5b3c0394",
+          "minOSVersion": "14.0"
+        },
         {
           "version": "2026.12.17",
           "buildVersion": "20261217040802",
