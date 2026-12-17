@@ -1205,6 +1205,13 @@ private struct FoundationHostDisplay: Identifiable {
             guard let self, !self.closed else { return }
             let index = model.selectedItem.flatMap { model.items.firstIndex(of: $0) } ?? -1
             DataManager().saveHostSelectedResolutionIndex(index, for: self.host)
+            // One-way coupling: selecting a custom resolution refreshes the
+            // recommended bitrate so the sidebar and stream stay consistent.
+            // Clearing the override leaves the bitrate alone (never push back).
+            if model.items.indices.contains(index) {
+                let selected = model.items[index]
+                PublicUtils.applyRecommendedBitrate(width: selected.width, height: selected.height)
+            }
         }
         navigation.store = self
     }

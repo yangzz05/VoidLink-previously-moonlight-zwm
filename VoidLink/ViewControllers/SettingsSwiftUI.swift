@@ -1190,7 +1190,11 @@ final class SettingsItemRegistry: ObservableObject {
     // MARK: Video
 
     let resolution = SettingsItemModel<Int>(id: .resolution, value: 0)
-    let usesCustomResolution = SettingsItemModel<Bool>(id: .customResolution, value: false)
+    /// Global custom-resolution selection. -1 means no custom option selected
+    /// (use the preset row); >= 0 is an index into `PublicUtils.globalCustomResolutions()`.
+    /// Replaces the old `usesCustomResolution` toggle: the two picker rows are
+    /// mutually exclusive, so this single value is the source of truth.
+    let customResolutionIndex = SettingsItemModel<Int>(id: .customResolution, value: -1)
     let frameRate = SettingsItemModel<Int>(id: .frameRate, value: 60)
     let bitrate = SettingsItemModel<Double>(id: .bitrate, value: 0)
     let bitrateSliderPosition = SettingsItemModel<Double>(id: .bitrate, value: 0)
@@ -1330,7 +1334,7 @@ final class SettingsItemRegistry: ObservableObject {
         [
             // Video
             resolution.objectWillChange,
-            usesCustomResolution.objectWillChange,
+            customResolutionIndex.objectWillChange,
             frameRate.objectWillChange,
             bitrate.objectWillChange,
             bitrateSliderPosition.objectWillChange,
@@ -1882,19 +1886,33 @@ final class SettingsSession: NSObject, ObservableObject {
 
         // MARK: Video
 
-        itemRegistry.resolution.value = persistedResolution == 5 ? 1 : min(max(persistedResolution, 0), 4)
-        itemRegistry.usesCustomResolution.value = persistedResolution == 5
-        lastPresetResolution = persistedResolution == 5 ? 1 : min(max(persistedResolution, 0), 4)
-        customWidth = snapshot.width.intValue
-        customHeight = snapshot.height.intValue
+        var presetFallback = 1
         if persistedResolution == 5,
            let basis = UserDefaults.standard.dictionary(forKey: Self.customResolutionBasisKey),
-           basis["submittedWidth"] as? Int == snapshot.width.intValue,
-           basis["submittedHeight"] as? Int == snapshot.height.intValue,
-           let width = basis["width"] as? Int, width >= 256,
-           let height = basis["height"] as? Int, height >= 256 {
-            customWidth = width
-            customHeight = height
+           let width = basis["width"] as? Int, let height = basis["height"] as? Int {
+            // Legacy custom data kept its basis preset; map it back to 0-4 when possible.
+            if let matched = resolutionOptions.first(where: { option in
+                let portrait = availableDisplaySize.width < availableDisplaySize.height
+                let w = option.value == 0 ? (portrait ? 720 : 1280)
+                    : option.value == 1 ? (portrait ? 1080 : 1920)
+                    : option.value == 2 ? (portrait ? 2160 : 3840)
+                    : nil
+                return w == width
+            }) { presetFallback = matched.value }
+        }
+        lastPresetResolution = persistedResolution == 5 ? presetFallback : min(max(persistedResolution, 0), 4)
+        customWidth = snapshot.width.intValue
+        customHeight = snapshot.height.intValue
+        let resolutions = PublicUtils.globalCustomResolutions()
+        let globalIndex = PublicUtils.globalCustomResolutionIndex()
+        if persistedResolution == 5, resolutions.indices.contains(globalIndex) {
+            itemRegistry.customResolutionIndex.value = globalIndex
+            itemRegistry.resolution.value = -1
+            customWidth = Int(resolutions[globalIndex].width)
+            customHeight = Int(resolutions[globalIndex].height)
+        } else {
+            itemRegistry.customResolutionIndex.value = -1
+            itemRegistry.resolution.value = lastPresetResolution
         }
         itemRegistry.frameRate.value = [30, 60, 120].contains(snapshot.framerate.intValue) ? snapshot.framerate.intValue : 60
         let bitrateIndex = settingsBitrateIndex(for: Double(snapshot.bitrate.intValue))
@@ -2352,6 +2370,86 @@ final class SettingsSession: NSObject, ObservableObject {
         return options
     }
 
+    /// Options for the custom-resolution row, titled 1/2/3… by global list order.
+    var customResolutionOptions: [SettingsPickerOption<Int>] {
+        PublicUtils.globalCustomResolutions().enumerated().map { index, resolution in
+            .init(value: index, title: "\(index + 1)")
+        }
+    }
+
+    var customResolutionText: String {
+        let resolutions = PublicUtils.globalCustomResolutions()
+        let index = itemRegistry.customResolutionIndex.value
+        guard resolutions.indices.contains(index) else {
+            return "Add in Host Settings".localized
+        }
+        return resolutions[index].title
+    }
+
+    /// The host whose preference the sidebar currently edits. On the host list
+    /// (not in an app view) this is nil and edits go to the global store.
+    private var resolutionContextHost: TemporaryHost? {
+#if os(tvOS)
+        return nil
+#else
+        guard let controller = presentingController as? SettingsViewController,
+              let frame = controller.mainFrameViewController,
+              frame.isInAppView() else { return nil }
+        return frame.selectedHost
+#endif
+    }
+
+    /// Effective custom-resolution index for the current context: a host override
+    /// when present, otherwise the global selection.
+    private func effectiveCustomResolutionIndex() -> Int {
+        let resolutions = PublicUtils.globalCustomResolutions()
+        if let host = resolutionContextHost,
+           resolutions.indices.contains(host.selectedResolutionIndex) {
+            return host.selectedResolutionIndex
+        }
+        return PublicUtils.globalCustomResolutionIndex()
+    }
+
+    /// Writes a custom-resolution selection to the correct layer. -1 clears the
+    /// override / selection. Keeps in-memory host state in sync for the stream path.
+    private func writeCustomResolutionIndex(_ index: Int) {
+        let resolutions = PublicUtils.globalCustomResolutions()
+        let normalized = resolutions.indices.contains(index) ? index : -1
+        if let host = resolutionContextHost {
+            DataManager().saveHostSelectedResolutionIndex(normalized, for: host)
+        } else {
+            PublicUtils.setGlobalCustomResolutionIndex(normalized)
+        }
+    }
+
+    /// Re-reads resolution state for the current host context. Called whenever
+    /// the sidebar is opened so a session that lives across host switches shows
+    /// the right layer (global on the host list, per-host inside an app view).
+    func reloadResolutionSelectionForCurrentContext() {
+        let index = effectiveCustomResolutionIndex()
+        let resolutions = PublicUtils.globalCustomResolutions()
+        if resolutions.indices.contains(index) {
+            itemRegistry.customResolutionIndex.value = index
+            itemRegistry.resolution.value = -1
+            customWidth = Int(resolutions[index].width)
+            customHeight = Int(resolutions[index].height)
+        } else {
+            itemRegistry.customResolutionIndex.value = -1
+            if !(0...4).contains(itemRegistry.resolution.value) {
+                itemRegistry.resolution.value = lastPresetResolution
+            }
+        }
+        // Refresh the bitrate display from what was persisted. A host-settings
+        // resolution edit writes its recommended bitrate here; a manual bitrate
+        // edit is also persisted here, so neither is clobbered by a recompute.
+        if let settings = DataManager().retrieveSettings() {
+            let stored = settings.bitrate?.intValue ?? 0
+            let index = settingsBitrateIndex(for: Double(stored))
+            itemRegistry.bitrate.value = settingsBitrateTable[index]
+            itemRegistry.bitrateSliderPosition.value = Double(index)
+        }
+    }
+
     var frameRateOptions: [SettingsPickerOption<Int>] {
         var options = [
             SettingsPickerOption(value: 30, title: "30 FPS".localized),
@@ -2454,7 +2552,9 @@ final class SettingsSession: NSObject, ObservableObject {
                         guard session.resolutionOptions.first(where: { $0.value == newValue })?.isEnabled == true else { return }
                         model.value = newValue
                         session.lastPresetResolution = newValue
-                        session.itemRegistry.usesCustomResolution.value = false
+                        // Mutually exclusive: selecting a preset clears the custom row.
+                        session.itemRegistry.customResolutionIndex.value = -1
+                        session.writeCustomResolutionIndex(-1)
                         session.updateBitrateForCurrentResolutionAndFrameRate()
                 },
                 options: { $0.resolutionOptions },
@@ -2462,13 +2562,22 @@ final class SettingsSession: NSObject, ObservableObject {
                 isVisible: { !$0.isStreaming },
                 dynamicText: { $0.resolutionText }
             ),
-            toggleItem(
-                \.usesCustomResolution,
-                setValue: { session, _, newValue in
-                    session.setCustomResolution(newValue)
+            pickerItem(
+                \.customResolutionIndex,
+                setValue: { session, model, newValue in
+                        guard session.customResolutionOptions.contains(where: { $0.value == newValue }) else { return }
+                        // Mutually exclusive: selecting a custom option clears the preset row.
+                        model.value = newValue
+                        session.itemRegistry.resolution.value = -1
+                        session.writeCustomResolutionIndex(newValue)
+                        session.updateBitrateForCurrentResolutionAndFrameRate()
                 },
+                options: { $0.customResolutionOptions },
+                distribution: .equal,
                 isAvailable: !PublicUtils.isTVOS,
-                isVisible: { !$0.isStreaming && !$0.customResolutionOptionHidden }
+                isVisible: { !$0.isStreaming },
+                isEnabled: { !$0.customResolutionOptions.isEmpty },
+                dynamicText: { $0.customResolutionText }
             ),
             pickerItem(
                 \.frameRate,
@@ -4080,8 +4189,18 @@ final class SettingsSession: NSObject, ObservableObject {
         return false
     }
 
+    /// Dimensions currently selected by the two mutually exclusive rows.
+    /// A custom pick always resolves through the global list (host override already
+    /// applied to `customResolutionIndex` on context reload), so sidebar display,
+    /// bitrate estimation and persistence all use the same numbers.
+    private var chosenCustomResolution: HostCustomResolution? {
+        let index = itemRegistry.customResolutionIndex.value
+        let resolutions = PublicUtils.globalCustomResolutions()
+        return resolutions.indices.contains(index) ? resolutions[index] : nil
+    }
+
     private var chosenWidth: Int {
-        if itemRegistry.usesCustomResolution.value { return max(customWidth, 256) }
+        if let custom = chosenCustomResolution { return max(Int(custom.width), 256) }
         let portrait = availableDisplaySize.width < availableDisplaySize.height
         switch itemRegistry.resolution.value {
         case 0: return portrait ? 720 : 1280
@@ -4094,7 +4213,7 @@ final class SettingsSession: NSObject, ObservableObject {
     }
 
     private var chosenHeight: Int {
-        if itemRegistry.usesCustomResolution.value { return max(customHeight, 256) }
+        if let custom = chosenCustomResolution { return max(Int(custom.height), 256) }
         let portrait = availableDisplaySize.width < availableDisplaySize.height
         switch itemRegistry.resolution.value {
         case 0: return portrait ? 1280 : 720
@@ -4195,7 +4314,9 @@ final class SettingsSession: NSObject, ObservableObject {
         return SettingsVideoResolution(
             presetDimensions: preset, interpolation: interpolation,
             streamDimensions: submitted,
-            selection: itemRegistry.usesCustomResolution.value ? 5 : itemRegistry.resolution.value,
+            // 5 remains the persisted marker for "custom resolution selected";
+            // the concrete entry is resolved from globalCustomResolutionIndex.
+            selection: chosenCustomResolution == nil ? itemRegistry.resolution.value : 5,
             framePacingMode: pacing, streamDimensionScale: scale
         )
     }
@@ -4207,54 +4328,6 @@ final class SettingsSession: NSObject, ObservableObject {
         UserDefaults.standard.set(hidden, forKey: Self.customResolutionOptionHiddenKey)
         normalizeHighlight()
         updateControllerNavigationHUDIfOwned()
-    }
-
-    func setCustomResolution(_ enabled: Bool) {
-        guard enabled else {
-            itemRegistry.usesCustomResolution.value = false
-            itemRegistry.resolution.value = lastPresetResolution
-            updateBitrateForCurrentResolutionAndFrameRate()
-            return
-        }
-
-        let suggestedDimensions = resolveVideoResolution().presetDimensions
-        let alert = UIAlertController(
-            title: "Enter Custom Resolution".localized,
-            message: "Tap the host icon to preset multiple custom resolutions in Host Settings. You can hide this option and restore it in the Experimental section.".localized,
-            preferredStyle: .alert
-        )
-        alert.addTextField {
-            $0.placeholder = "Video Width".localized
-            $0.keyboardType = .numberPad
-            $0.text = suggestedDimensions.width > 0 ? "\(suggestedDimensions.width)" : nil
-        }
-        alert.addTextField {
-            $0.placeholder = "Video Height".localized
-            $0.keyboardType = .numberPad
-            $0.text = suggestedDimensions.height > 0 ? "\(suggestedDimensions.height)" : nil
-        }
-        alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel) { _ in
-            self.itemRegistry.usesCustomResolution.value = false
-        })
-        alert.addAction(UIAlertAction(title: "Hide Custom Resolution Option".localized, style: .default) { _ in
-            self.itemRegistry.usesCustomResolution.value = false
-            self.setCustomResolutionOptionHidden(true)
-        })
-        alert.addAction(UIAlertAction(title: "OK".localized, style: .default) { _ in
-            guard let width = Int(alert.textFields?[0].text ?? ""),
-                  let height = Int(alert.textFields?[1].text ?? ""),
-                  width > 0, height > 0 else {
-                self.itemRegistry.usesCustomResolution.value = false
-                return
-            }
-            let maximum = self.supportsHEVC ? 8192 : 4096
-            self.customWidth = min(maximum, max(256, width))
-            self.customHeight = min(maximum, max(256, height))
-            self.itemRegistry.usesCustomResolution.value = true
-            self.updateBitrateForCurrentResolutionAndFrameRate()
-            self.showCustomResolutionWarning()
-        })
-        presentingController?.present(alert, animated: true)
     }
 
     private func showCustomResolutionWarning() {
@@ -4322,49 +4395,16 @@ final class SettingsSession: NSObject, ObservableObject {
         itemRegistry.bitrate.value = settingsBitrateTable[Int(clampedPosition)]
     }
 
+    /// One-way coupling: resolution / frame rate changes recompute the recommend-
+    /// ed bitrate; changing the bitrate slider never writes back any resolution.
     func updateBitrateForCurrentResolutionAndFrameRate() {
         let dimensions = resolveVideoResolution().streamDimensions
-        let fps = Double(itemRegistry.frameRate.value)
-        if itemRegistry.codec.value == VideoCodec.pyrowave.rawValue {
-            let pixels = Int(dimensions.width) * Int(dimensions.height)
-            let base60FpsKbps: Double = pixels <= (1920 * 1080) ? 220_000 : 300_000
-            let scaled = (base60FpsKbps * (max(fps, 1) / 60.0)).rounded()
-            let bitrate = min(max(scaled, 220_000), 450_000)
-            setBitrateSliderPosition(Double(settingsBitrateIndex(for: bitrate)))
-            return
-        }
-        let frameRateFactor = (fps <= 60 ? fps : sqrt(fps / 60) * 60) / 30
-        let resolutionFactor = defaultBitrateResolutionFactor(
-            pixels: Int(dimensions.width) * Int(dimensions.height)
+        let bitrate = PublicUtils.recommendedBitrateKbps(
+            width: dimensions.width, height: dimensions.height,
+            frameRate: itemRegistry.frameRate.value,
+            codec: Int32(itemRegistry.codec.value)
         )
-        let defaultBitrate = (resolutionFactor * frameRateFactor).rounded() * 1000
-        let bitrate = min(defaultBitrate, 100_000)
-        setBitrateSliderPosition(Double(settingsBitrateIndex(for: bitrate)))
-    }
-
-    private func defaultBitrateResolutionFactor(pixels: Int) -> Double {
-        let table: [(pixels: Int, factor: Double)] = [
-            (640 * 360, 1),
-            (854 * 480, 2),
-            (1280 * 720, 5),
-            (1920 * 1080, 10),
-            (2560 * 1440, 20),
-            (3840 * 2160, 40)
-        ]
-
-        for index in table.indices {
-            let entry = table[index]
-            if pixels == entry.pixels {
-                return entry.factor
-            }
-            if pixels < entry.pixels {
-                guard index > table.startIndex else { return entry.factor }
-                let lower = table[table.index(before: index)]
-                let pixelRatio = Double(pixels - lower.pixels) / Double(entry.pixels - lower.pixels)
-                return pixelRatio * (entry.factor - lower.factor) + lower.factor
-            }
-        }
-        return table.last?.factor ?? 1
+        setBitrateSliderPosition(Double(settingsBitrateIndex(for: Double(bitrate))))
     }
 
     private func stepBitrate(forward: Bool) {
@@ -4662,6 +4702,10 @@ final class SettingsSession: NSObject, ObservableObject {
             // menu was dismissed.
             isGameProfileModified = false
             portraitStreamOffsetChangedInMenu = false
+            // The sidebar is long-lived across host switches. Re-read the
+            // resolution preference for the current context (global on the
+            // host list, per-host inside an app view) and its persisted bitrate.
+            reloadResolutionSelectionForCurrentContext()
         }
         updateConditionalVisibility(suppressEmerging: menuIsOpening) {
             isStreaming = streaming

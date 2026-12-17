@@ -1125,6 +1125,7 @@ static NSMutableSet* hostList;
         }
     }
     
+    BOOL usedCustomResolution = NO;
     if(app){
         _streamConfig.height = streamSettings.height.intValue;
         _streamConfig.width = streamSettings.width.intValue;
@@ -1139,6 +1140,7 @@ static NSMutableSet* hostList;
             if (resolution.width > 0 && resolution.height > 0) {
                 _streamConfig.width = resolution.width;
                 _streamConfig.height = resolution.height;
+                usedCustomResolution = YES;
             }
         }
         
@@ -1157,6 +1159,16 @@ static NSMutableSet* hostList;
 #endif
     
     int bitrateKbps = streamSettings.bitrate.intValue;
+    // One-way coupling: when a custom resolution overrides the persisted stream
+    // dimensions, derive the bitrate from the very same width/height so the stream
+    // bitrate matches what is actually streamed. Manual bitrate changes never write
+    // back to the resolution selection.
+    if (usedCustomResolution) {
+        bitrateKbps = [PublicUtils recommendedBitrateForWidth:_streamConfig.width
+                                                      height:_streamConfig.height
+                                                   frameRate:_streamConfig.frameRate
+                                                       codec:streamSettings.preferredCodec];
+    }
     BOOL skipUsbBitrateClamp = (streamSettings.preferredCodec == TemporarySettingsCodecPreferencePyrowave && [PyroWaveDecoder isSupported]);
     _streamConfig.bitRate = (_streamConfig.usesUSBStreamTunnel && !skipUsbBitrateClamp) ? MIN(bitrateKbps, USBStreamMaxBitrateKbps) : bitrateKbps;
     _streamConfig.optimizeGameSettings = streamSettings.optimizeGames;

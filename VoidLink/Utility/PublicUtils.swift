@@ -819,6 +819,66 @@ import VideoToolbox
         saveGlobalCustomResolutions(legacy, selectedIndex: legacy.indices.contains(selectedIndex) ? selectedIndex : -1)
     }
 
+    // MARK: - Recommended Bitrate
+
+    /// Pure bitrate estimation shared by the settings sidebar and host resolution edits.
+    /// A resolution change pushes this value into `Settings.bitrate`; a manual bitrate
+    /// change never writes back to the resolution selection (one-way coupling).
+    /// Codec 8 is VideoCodec.pyrowave's raw value.
+    @objc(recommendedBitrateForWidth:height:frameRate:codec:)
+    static func recommendedBitrateKbps(width: Int32, height: Int32, frameRate: Int, codec: Int32) -> Int {
+        let pixels = Int(width) * Int(height)
+        let fps = Double(max(frameRate, 1))
+        if codec == 8 {
+            let base60FpsKbps: Double = pixels <= (1920 * 1080) ? 220_000 : 300_000
+            let scaled = (base60FpsKbps * (fps / 60.0)).rounded()
+            return Int(min(max(scaled, 220_000), 450_000))
+        }
+        let frameRateFactor = (fps <= 60 ? fps : sqrt(fps / 60) * 60) / 30
+        let factor = defaultBitrateResolutionFactor(pixels: pixels)
+        return Int(min((factor * frameRateFactor).rounded() * 1000, 100_000))
+    }
+
+    /// Recomputes and persists the recommended bitrate for a resolution using
+    /// the current frame rate and codec. Used when a host's custom resolution is
+    /// selected outside the sidebar so the stream bitrate stays consistent.
+    /// Resolution changes push bitrate; bitrate changes never push resolution.
+    @objc(applyRecommendedBitrateForWidth:height:)
+    static func applyRecommendedBitrate(width: Int32, height: Int32) {
+        let manager = DataManager()
+        guard let settings = manager.retrieveSettings() else { return }
+        let bitrate = recommendedBitrateKbps(
+            width: width, height: height,
+            frameRate: settings.framerate?.intValue ?? 60,
+            codec: settings.preferredCodec
+        )
+        guard settings.bitrate?.intValue != bitrate else { return }
+        settings.bitrate = NSNumber(value: bitrate)
+        manager.saveData()
+    }
+
+    private static func defaultBitrateResolutionFactor(pixels: Int) -> Double {
+        let table: [(pixels: Int, factor: Double)] = [
+            (640 * 360, 1),
+            (854 * 480, 2),
+            (1280 * 720, 5),
+            (1920 * 1080, 10),
+            (2560 * 1440, 20),
+            (3840 * 2160, 40)
+        ]
+        for index in table.indices {
+            let entry = table[index]
+            if pixels == entry.pixels { return entry.factor }
+            if pixels < entry.pixels {
+                guard index > table.startIndex else { return entry.factor }
+                let lower = table[table.index(before: index)]
+                let pixelRatio = Double(pixels - lower.pixels) / Double(entry.pixels - lower.pixels)
+                return pixelRatio * (entry.factor - lower.factor) + lower.factor
+            }
+        }
+        return table.last?.factor ?? 1
+    }
+
     // MARK: - Runtime State
 
     @objc static var onScreenRuntimeStats: String = ""
