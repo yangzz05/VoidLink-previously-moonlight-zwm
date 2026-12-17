@@ -1886,21 +1886,7 @@ final class SettingsSession: NSObject, ObservableObject {
 
         // MARK: Video
 
-        var presetFallback = 1
-        if persistedResolution == 5,
-           let basis = UserDefaults.standard.dictionary(forKey: Self.customResolutionBasisKey),
-           let width = basis["width"] as? Int, let height = basis["height"] as? Int {
-            // Legacy custom data kept its basis preset; map it back to 0-4 when possible.
-            if let matched = resolutionOptions.first(where: { option in
-                let portrait = availableDisplaySize.width < availableDisplaySize.height
-                let w = option.value == 0 ? (portrait ? 720 : 1280)
-                    : option.value == 1 ? (portrait ? 1080 : 1920)
-                    : option.value == 2 ? (portrait ? 2160 : 3840)
-                    : nil
-                return w == width
-            }) { presetFallback = matched.value }
-        }
-        lastPresetResolution = persistedResolution == 5 ? presetFallback : min(max(persistedResolution, 0), 4)
+        lastPresetResolution = persistedResolution == 5 ? 1 : min(max(persistedResolution, 0), 4)
         customWidth = snapshot.width.intValue
         customHeight = snapshot.height.intValue
         let resolutions = PublicUtils.globalCustomResolutions()
@@ -2395,7 +2381,7 @@ final class SettingsSession: NSObject, ObservableObject {
         guard let controller = presentingController as? SettingsViewController,
               let frame = controller.mainFrameViewController,
               frame.isInAppView() else { return nil }
-        return frame.selectedHost
+        return frame.selectedHost()
 #endif
     }
 
