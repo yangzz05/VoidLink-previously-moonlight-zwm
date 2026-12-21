@@ -2774,6 +2774,16 @@ static NSMutableSet* hostList;
     
     // Check for a pending shortcut action when returning to foreground
     [self handlePendingShortcutAction];
+
+    // The foreground refresh reconnects asynchronously and may briefly switch
+    // to the host view. When the app list comes back, nothing recomputes the
+    // navigation buttons, so they can stay on the host-view layout (only two
+    // icons) even though the app list is visible. Refresh now and once more
+    // after the reconnect has had time to settle.
+    [self applyNavigationButtonsForCurrentContext];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [self applyNavigationButtonsForCurrentContext];
+    });
 }
 
 - (void)handleAboutViewDismissal:(NSNotification *)notification
@@ -2808,6 +2818,10 @@ static NSMutableSet* hostList;
     
     [[self revealViewController] setPrimaryViewController:self];
     self.revealViewController.isStreaming = false; // tell the revealViewController streaming is finished
+    // The streaming flag can be reset while the view is off-screen. Recompute
+    // the button layout with the real context so the host actions don't stay
+    // hidden after the app list reappears.
+    [self applyNavigationButtonsForCurrentContext];
     [self.hostCollectionVC refreshVisibleHostCards];
     if (@available(iOS 13.0, *)) {
         if (ControllerNavigator.uiNavigationDelegate == self ||
