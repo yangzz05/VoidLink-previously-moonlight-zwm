@@ -30,13 +30,23 @@
           "NSMotionUsageDescription": "VoidLink uses the device Gyro and Acceleration data to emulate motion controls when streaming."
         }
       },
-      "version": "2026.12.17063448",
-      "buildVersion": "20261217063448",
-      "versionDate": "2026-12-17T06:36:46Z",
-      "versionDescription": "VoidLink 2026.12.17063448 (20261217063448)",
-      "downloadURL": "https://github.com/yangzz05/VoidLink-previously-moonlight-zwm/releases/download/2026.12.17063448-12bedb1/VoidLink-2026.12.17063448-20261217063448.ipa",
-      "size": 9053706,
+      "version": "2026.12.21143731",
+      "buildVersion": "20261221143731",
+      "versionDate": "2026-12-21T14:42:35Z",
+      "versionDescription": "修复息屏唤醒后「主机设置 / 返回主机列表」图标消失的问题：在前台恢复与视图重新出现时重新计算导航栏按钮布局。",
+      "downloadURL": "https://github.com/yangzz05/VoidLink-previously-moonlight-zwm/releases/download/2026.12.21143731-87e4f52/VoidLink-2026.12.21143731-20261221143731.ipa",
+      "size": 9053972,
       "versions": [
+        {
+          "version": "2026.12.21143731",
+          "buildVersion": "20261221143731",
+          "date": "2026-12-21T14:42:35Z",
+          "localizedDescription": "修复息屏唤醒后「主机设置 / 返回主机列表」图标消失的问题：在前台恢复与视图重新出现时重新计算导航栏按钮布局。",
+          "downloadURL": "https://github.com/yangzz05/VoidLink-previously-moonlight-zwm/releases/download/2026.12.21143731-87e4f52/VoidLink-2026.12.21143731-20261221143731.ipa",
+          "size": 9053972,
+          "sha256": "e8f259f8be59412bada265648d5689c4121a8ef59eb03969581092d1af1ac6d3",
+          "minOSVersion": "14.0"
+        },
         {
           "version": "2026.12.17063448",
           "buildVersion": "20261217063448",
